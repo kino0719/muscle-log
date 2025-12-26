@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="筋トレを記録し、Geminiと連携してトレーニングをサポート">
+    <meta name="theme-color" content="#B87333">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="筋トレログ">
+    <title>筋トレ記録 & Gemini連携</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* ユーザーカードスタイル */
+        .user-card {
+            transition: all 0.3s ease;
+        }
+        .user-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .btn-sm {
+            padding: 6px 12px;
+            font-size: 0.85rem;
+            min-width: auto;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- ヘッダー -->
+        <header class="app-header">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <img src="icons/icon-192.png" alt="MUSCLE LOG" style="width: 40px; height: 40px; object-fit: contain;">
+                <h1 class="app-logo">MUSCLE LOG</h1>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <span id="currentModeDisplay" class="mode-badge">ユーザー</span>
+                <button id="darkModeToggle" class="icon-btn" aria-label="ダークモード切替">
+                    <span class="icon">🌙</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- メインコンテンツ -->
+        <main class="app-main">
+            <!-- タブ1: 記録 -->
+            <section id="tab-record" class="tab-content active">
+                <div class="section-header">
+                    <h2>トレーニング記録</h2>
+                    <p class="motivational-message">今日も頑張りましょう! 💪</p>
+                </div>
+
+                <!-- 記録フォーム -->
+                <form id="recordForm" class="record-form">
+                    <div class="form-group">
+                        <label for="recordDate">日付</label>
+                        <input type="date" id="recordDate" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="muscleGroup">部位</label>
+                        <select id="muscleGroup" required>
+                            <option value="胸">胸</option>
+                            <option value="背中">背中</option>
+                            <option value="脚">脚</option>
+                            <option value="肩">肩</option>
+                            <option value="腕">腕</option>
+                            <option value="腹筋">腹筋</option>
+                            <option value="全身">全身</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="exerciseName">種目名</label>
+                        <select id="exerciseName" required>
+                            <option value="">種目を選択してください</option>
+                        </select>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="setNumber">セット番号</label>
+                            <input type="number" id="setNumber" min="1" value="1" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="weight" id="weightLabel">重量 (kg)</label>
+                            <input type="number" id="weight" step="0.5" min="0" placeholder="0" required>
+                            <small id="weightHelp" class="text-muted" style="display: none; margin-top: 4px;"></small>
+                        </div>
+                        <div class="form-group">
+                            <label for="reps">回数</label>
+                            <input type="number" id="reps" min="1" placeholder="0" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="memo">メモ (任意)</label>
+                        <textarea id="memo" rows="2" placeholder="フォームや感想など"></textarea>
+                    </div>
+
+                    <div class="set-load-display" id="setLoadDisplay">
+                        このセットの負荷量: <strong>0 kg</strong>
+                    </div>
+
+                    <div class="previous-record" id="previousRecord"></div>
+
+                    <button type="submit" class="btn btn-primary btn-large">
+                        <span class="icon">✅</span> 記録を追加
+                    </button>
+                </form>
+
+
+
+                <!-- 今日の記録 -->
+                <div class="today-records-section">
+                    <h3>今日の記録</h3>
+                    <div id="todayRecords" class="records-list"></div>
+                </div>
+            </section>
+
+            <!-- タブ2: 一覧 -->
+            <section id="tab-list" class="tab-content">
+                <div class="section-header">
+                    <h2>トレーニング履歴</h2>
+                </div>
+
+                <!-- 統計情報 -->
+                <div class="stats-section">
+                    <h3>📊 統計情報（過去30日間）</h3>
+                    <div id="statsDisplay" class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">トレーニング日数</div>
+                            <div class="stat-value" id="stats7days">0日</div>
+                            <div class="stat-sublabel">過去7日間</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">総セット数</div>
+                            <div class="stat-value" id="stats30days">0回</div>
+                            <div class="stat-sublabel">過去30日間</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">総負荷量</div>
+                            <div class="stat-value" id="statsTotalLoad">0kg</div>
+                            <div class="stat-sublabel">重量×回数の合計</div>
+                        </div>
+                        <div class="stat-card highlight">
+                            <div class="stat-label">最多実施種目</div>
+                            <div class="stat-value-small" id="statsTopExercise">-</div>
+                            <div class="stat-sublabel">過去30日間</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BIG3統計 -->
+                <div class="stats-section">
+                    <h3>💪 BIG3 MAX重量</h3>
+                    <div id="big3Display" class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">🏋️ ベンチプレス</div>
+                            <div class="stat-value" id="statsBenchMax">-</div>
+                            <div class="stat-sublabel">MAX重量</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">🦵 スクワット</div>
+                            <div class="stat-value" id="statsSquatMax">-</div>
+                            <div class="stat-sublabel">MAX重量</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">💀 デッドリフト</div>
+                            <div class="stat-value" id="statsDeadliftMax">-</div>
+                            <div class="stat-sublabel">MAX重量</div>
+                        </div>
+                        <div class="stat-card highlight">
+                            <div class="stat-label">🔥 BIG3トータル</div>
+                            <div class="stat-value" id="statsBig3Total">-</div>
+                            <div class="stat-sublabel">3種目の合計</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 検索・フィルター -->
+                <div class="search-filter-section">
+                    <div class="form-group">
+                        <input type="text" id="searchInput" placeholder="🔍 種目名で検索">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="filterDateFrom">期間開始</label>
+                            <input type="date" id="filterDateFrom">
+                        </div>
+                        <div class="form-group">
+                            <label for="filterDateTo">期間終了</label>
+                            <input type="date" id="filterDateTo">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <select id="filterMuscleGroup">
+                            <option value="all">全部位</option>
+                            <option value="胸">胸</option>
+                            <option value="背中">背中</option>
+                            <option value="脚">脚</option>
+                            <option value="肩">肩</option>
+                            <option value="腕">腕</option>
+                            <option value="腹筋">腹筋</option>
+                            <option value="全身">全身</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 記録一覧 -->
+                <div id="recordsList" class="records-list"></div>
+            </section>
+
+            <!-- タブ3: 連携・設定 -->
+            <section id="tab-settings" class="tab-content">
+                <div class="section-header">
+                    <h2>連携・設定</h2>
+                </div>
+
+                <!-- モード切り替えセクション -->
+                <div class="settings-section">
+                    <h3>⚙️ モード設定</h3>
+                    <div style="margin-bottom: 16px;">
+                        <p class="text-muted">現在のモード: <strong id="currentModeDisplay">ユーザーモード</strong></p>
+                    </div>
+                    <div style="display: flex; gap: 12px;">
+                        <button id="switchToUserBtn" class="btn btn-secondary">
+                            <span class="icon">👤</span> ユーザーモード
+                        </button>
+                        <button id="switchToDeveloperBtn" class="btn btn-warning">
+                            <span class="icon">🔧</span> 開発者モード
+                        </button>
+                    </div>
+                    <p class="text-muted small" style="margin-top: 12px;">
+                        ※ 開発者モードに切り替えると、サンプルデータ投入などの開発者向け機能が使用できます。
+                    </p>
+                </div>
+
+                <!-- 開発者ツールセクション (開発者モードのみ表示) -->
+                <div id="developerTools" class="settings-section" style="display: none;">
+                    <h3>🧪 開発者ツール</h3>
+                    
+                    <!-- サンプルデータ管理 -->
+                    <div style="display: flex; gap: 12px; flex-direction: column;">
+                        <button id="seedSampleDataBtn" class="btn btn-success">
+                            <span class="icon">🌱</span> サンプルデータを投入（過去30日分）
+                        </button>
+                        <button id="deleteSampleDataBtn" class="btn btn-danger">
+                            <span class="icon">🗑️</span> サンプルデータを削除
+                        </button>
+                        <p class="text-muted small">
+                            ※ 開発者モード専用の機能です。サンプルデータは[SAMPLE]マーカーで識別され、一括削除できます。
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Gemini連携セクション -->
+                <div class="settings-section">
+                    <h3>🤖 Gemini連携</h3>
+                    
+                    <!-- Gem URL設定 -->
+                    <div class="form-group" style="margin-bottom: 24px;">
+                        <label for="gemUrlInput">💎 専用Gem URL</label>
+                        <input 
+                            type="url" 
+                            id="gemUrlInput" 
+                            placeholder="https://gemini.google.com/gem/xxxxx"
+                            style="margin-bottom: 8px;">
+                        <button id="saveGemUrlBtn" class="btn btn-primary btn-small">
+                            <span class="icon">💾</span> URLを保存
+                        </button>
+                        <p class="text-muted small" style="margin-top: 8px;">
+                            💡 専用のGem URLを設定すると、「Geminiを開く」ボタンで直接そのGemにアクセスできます。<br>
+                            Gemの作成方法は<a href="https://gemini.google.com/" target="_blank" style="color: var(--color-primary);">こちら</a>を参照してください。
+                        </p>
+                    </div>
+                    
+                    <div class="gemini-actions">
+                        <button id="generateDailyReportBtn" class="btn btn-primary btn-large">
+                            <span class="icon">📊</span> 今日の記録をGeminiに送る
+                        </button>
+                        
+                        <div class="analysis-period-selector">
+                            <label>傾向分析期間:</label>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="analysisDateFrom">開始日</label>
+                                    <input type="date" id="analysisDateFrom">
+                                </div>
+                                <div class="form-group">
+                                    <label for="analysisDateTo">終了日</label>
+                                    <input type="date" id="analysisDateTo">
+                                </div>
+                            </div>
+                            <button id="generateAnalysisReportBtn" class="btn btn-primary">
+                                <span class="icon">📈</span> 傾向分析
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="reportPreview" class="report-preview hidden">
+                        <h4>生成されたレポート</h4>
+                        <textarea id="reportContent" rows="15" readonly></textarea>
+                        <div class="report-actions">
+                            <button id="copyReportBtn" class="btn btn-success">
+                                <span class="icon">📋</span> コピー
+                            </button>
+                            <button id="openGeminiBtn" class="btn btn-secondary">
+                                <span class="icon">🚀</span> Geminiを開く
+                            </button>
+                        </div>
+                        <div id="copySuccessMessage" class="success-message hidden">
+                            ✅ クリップボードにコピーしました!
+                        </div>
+                    </div>
+
+                    <div class="submission-history">
+                        <h4>送信履歴</h4>
+                        <div id="submissionHistory">
+                            <p class="text-muted">まだ送信履歴がありません</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 身体データセクション -->
+                <div class="settings-section">
+                    <h3>📏 身体データ</h3>
+                    <form id="bodyDataForm" class="body-data-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="height">身長 (cm)</label>
+                                <input type="number" id="height" step="0.1" min="100" max="250" placeholder="170">
+                            </div>
+                            <div class="form-group">
+                                <label for="weight">体重 (kg)</label>
+                                <input type="number" id="weight-body" step="0.1" min="30" max="200" placeholder="70">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary">
+                            <span class="icon">💾</span> 保存
+                        </button>
+                    </form>
+                    <div id="bodyDataDisplay" class="body-data-display"></div>
+                </div>
+
+                <!-- データ管理セクション -->
+                <div class="settings-section">
+                    <h3>⚙️ データ管理</h3>
+                    
+                    <div class="data-management">
+                        <button id="exportDataBtn" class="btn btn-secondary">
+                            <span class="icon">📥</span> データをエクスポート
+                        </button>
+                        <button id="importDataBtn" class="btn btn-secondary">
+                            <span class="icon">📤</span> データをインポート
+                        </button>
+                        <input type="file" id="importFileInput" accept=".json" style="display: none;">
+                    </div>
+                    
+                    <div style="margin-top: 16px; padding: 16px; background-color: var(--color-border); border-radius: 8px;">
+                        <h4 style="margin: 0 0 8px 0; font-size: 1rem;">🔧 トラブルシューティング</h4>
+                        <p class="text-muted small" style="margin: 0;">
+                            <strong>アプリが正常に動作しない場合:</strong><br>
+                            URLの最後に <code>?reset=true</code> を追加してページを開いてください。<br>
+                            例: <code>https://your-app-url.com/?reset=true</code><br>
+                            <br>
+                            データベースとキャッシュが完全にクリアされ、クリーンな状態で再起動します。
+                        </p>
+                    </div>
+                </div>
+
+
+
+                <!-- アプリ情報 -->
+                <div class="settings-section">
+                    <h3>ℹ️ アプリ情報</h3>
+                    <div class="app-info">
+                        <p><strong>バージョン:</strong> 3.2.0</p>
+                        <p><strong>データ保存:</strong> ブラウザ内(IndexedDB)</p>
+                        <p><strong>オフライン動作:</strong> 対応済み</p>
+                        <p class="text-muted small">定期的にデータをエクスポートしてバックアップを取ることを推奨します。</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- タブ4: マスタ管理 -->
+            <section id="tab-master" class="tab-content">
+                <div class="section-header">
+                    <h2>部位・種目マスタ管理</h2>
+                    <p class="motivational-message">トレーニング種目をカスタマイズしましょう! 🎯</p>
+                </div>
+
+                <!-- 部位管理 -->
+                <div class="settings-section">
+                    <h3>📍 部位の管理</h3>
+                    <div class="form-group">
+                        <label for="newMuscleGroup">新しい部位を追加</label>
+                        <div class="input-with-button">
+                            <input type="text" id="newMuscleGroup" placeholder="例: 体幹">
+                            <button id="addMuscleGroupBtn" class="btn btn-primary btn-small">追加</button>
+                        </div>
+                    </div>
+                    <div id="muscleGroupsList" class="master-list"></div>
+                </div>
+
+                <!-- 種目管理 -->
+                <div class="settings-section">
+                    <h3>🏋️ 種目の管理</h3>
+                    <div class="form-group">
+                        <label for="exerciseMuscleGroup">部位を選択</label>
+                        <select id="exerciseMuscleGroup" required>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="newExercise">新しい種目を追加</label>
+                        <div class="input-with-button">
+                            <input type="text" id="newExercise" placeholder="例: ケーブルフライ">
+                            <button id="addExerciseBtn" class="btn btn-primary btn-small">追加</button>
+                        </div>
+                    </div>
+                    <div id="exercisesList" class="master-list"></div>
+                </div>
+            </section>
+        </main>
+
+        <!-- ボトムナビゲーション -->
+        <nav class="bottom-nav">
+            <button class="nav-btn active" data-tab="record">
+                <span class="icon">✏️</span>
+                <span class="label">記録</span>
+            </button>
+            <button class="nav-btn" data-tab="list">
+                <span class="icon">📋</span>
+                <span class="label">一覧</span>
+            </button>
+            <button class="nav-btn" data-tab="settings">
+                <span class="icon">⚙️</span>
+                <span class="label">連携</span>
+            </button>
+            <button class="nav-btn" data-tab="master">
+                <span class="icon">🎯</span>
+                <span class="label">マスタ</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- 詳細表示/編集モーダル -->
+    <div id="recordDetailModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>記録詳細</h3>
+                <button class="modal-close" id="closeRecordDetailModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="editRecordForm">
+                    <input type="hidden" id="editRecordId">
+                    <div class="form-group">
+                        <label for="editDate">日付</label>
+                        <input type="date" id="editDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="editMuscleGroup">部位</label>
+                        <select id="editMuscleGroup" required>
+                            <option value="胸">胸</option>
+                            <option value="背中">背中</option>
+                            <option value="脚">脚</option>
+                            <option value="肩">肩</option>
+                            <option value="腕">腕</option>
+                            <option value="腹筋">腹筋</option>
+                            <option value="全身">全身</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="editExerciseName">種目名</label>
+                        <select id="editExerciseName" required>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="editSetNumber">セット番号</label>
+                        <input type="number" id="editSetNumber" min="1" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="editWeight" id="editWeightLabel">重量 (kg)</label>
+                            <input type="number" id="editWeight" step="0.5" min="0" required>
+                            <small id="editWeightHelp" class="text-muted" style="display: none; margin-top: 4px;"></small>
+                        </div>
+                        <div class="form-group">
+                            <label for="editReps">回数</label>
+                            <input type="number" id="editReps" min="1" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="editMemo">メモ</label>
+                        <textarea id="editMemo" rows="2"></textarea>
+                    </div>
+                    <div class="modal-actions">
+                        <button type="submit" class="btn btn-primary">
+                            <span class="icon">💾</span> 保存
+                        </button>
+                        <button type="button" id="deleteRecordBtn" class="btn btn-danger">
+                            <span class="icon">🗑️</span> 削除
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 確認ダイアログ -->
+    <div id="confirmDialog" class="modal hidden">
+        <div class="modal-content modal-small">
+            <div class="modal-header">
+                <h3 id="confirmTitle">確認</h3>
+            </div>
+            <div class="modal-body">
+                <p id="confirmMessage"></p>
+            </div>
+            <div class="modal-actions">
+                <button id="confirmYes" class="btn btn-danger">はい</button>
+                <button id="confirmNo" class="btn btn-secondary">いいえ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ローディング表示 -->
+    <div id="loadingOverlay" class="loading-overlay hidden">
+        <div class="loading-spinner"></div>
+        <p>生成中...</p>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="app.js"></script>
+    <script src="seed-data.js"></script>
+</body>
+</html>
